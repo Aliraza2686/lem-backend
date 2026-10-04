@@ -1,5 +1,6 @@
 import Product from "../modals/Product.js";
 import { uploadBufferToCloudinary, deleteFromCloudinary } from "../config/cloudinary.js";
+import { isVideoFile } from "../middlewheres/productMediaUpload.js";
 
 // Fields a client is allowed to set directly — protects against mass assignment
 // (previously `req.body` was passed straight into Product.create/findOneAndUpdate).
@@ -24,8 +25,19 @@ const pickAllowedFields = (body) => {
   return data;
 };
 
-const collectVariantPublicIds = (variants = []) =>
-  variants.flatMap((variant) => (variant.images || []).map((img) => img.publicId).filter(Boolean));
+// Cloudinary's destroy() needs the right resource_type — destroying a video as
+// an "image" silently does nothing — so each asset carries its type with it.
+const collectVariantAssets = (variants = []) =>
+  variants.flatMap((variant) =>
+    (variant.images || [])
+      .filter((img) => img.publicId)
+      .map((img) => ({ publicId: img.publicId, resourceType: img.is_video ? "video" : "image" }))
+  );
+
+const deleteAssets = (assets) =>
+  Promise.all(
+    assets.map(({ publicId, resourceType }) => deleteFromCloudinary(publicId, { resourceType }).catch(() => {}))
+  );
 
 // GET /api/products
 export const getProducts = async (req, res) => {
@@ -86,18 +98,17 @@ export const updateProduct = async (req, res) => {
     if (!existingProduct) {
       return res.status(404).json({ success: false, message: "Product not found" });
     }
-    const oldPublicIds = collectVariantPublicIds(existingProduct.variants);
+    const oldAssets = collectVariantAssets(existingProduct.variants);
 
     const product = await Product.findOneAndUpdate({ id }, data, {
       returnDocument: "after",
       runValidators: true,
     });
 
-    // Clean up Cloudinary assets for any images that were removed/replaced in this update.
+    // Clean up Cloudinary assets for any images/videos that were removed/replaced in this update.
     if (data.variants !== undefined) {
-      const newPublicIds = new Set(collectVariantPublicIds(product.variants));
-      const orphaned = oldPublicIds.filter((pid) => !newPublicIds.has(pid));
-      await Promise.all(orphaned.map((pid) => deleteFromCloudinary(pid).catch(() => {})));
+      const newPublicIds = new Set(collectVariantAssets(product.variants).map((a) => a.publicId));
+      await deleteAssets(oldAssets.filter((a) => !newPublicIds.has(a.publicId)));
     }
 
     res.json({ success: true, product });
@@ -116,8 +127,7 @@ export const deleteProduct = async (req, res) => {
       return res.status(404).json({ success: false, message: "Product not found" });
     }
 
-    const publicIds = collectVariantPublicIds(product.variants);
-    await Promise.all(publicIds.map((pid) => deleteFromCloudinary(pid).catch(() => {})));
+    await deleteAssets(collectVariantAssets(product.variants));
 
     await product.deleteOne();
 
@@ -128,15 +138,16 @@ export const deleteProduct = async (req, res) => {
 };
 
 // POST /api/products/:id/variants/:variantKey/images  (multipart, field name: "images")
-// Uploads files to Cloudinary FIRST, then pushes only {src, publicId} into the DB —
-// this is the proper replacement for ever accepting raw/base64 image data in the body.
+// Accepts images and videos. Uploads files to Cloudinary FIRST, then pushes only
+// {src, publicId, is_video} into the DB — this is the proper replacement for ever
+// accepting raw/base64 image data in the body.
 export const uploadVariantImages = async (req, res) => {
   const uploaded = [];
   try {
     const { id, variantKey } = req.params;
 
     if (!req.files?.length) {
-      return res.status(400).json({ success: false, message: "At least one image file is required" });
+      return res.status(400).json({ success: false, message: "At least one image or video file is required" });
     }
 
     const product = await Product.findOne({ id });
@@ -150,16 +161,19 @@ export const uploadVariantImages = async (req, res) => {
     }
 
     for (const file of req.files) {
-      const result = await uploadBufferToCloudinary(file.buffer, { folder: `products/${id}/${variantKey}` });
-      uploaded.push(result);
+      const resourceType = isVideoFile(file) ? "video" : "image";
+      const result = await uploadBufferToCloudinary(file.buffer, { folder: `products/${id}/${variantKey}`, resourceType });
+      uploaded.push({ ...result, resourceType });
     }
 
-    variant.images.push(...uploaded.map((img) => ({ src: img.url, publicId: img.publicId })));
+    variant.images.push(
+      ...uploaded.map((img) => ({ src: img.url, publicId: img.publicId, is_video: img.resourceType === "video" }))
+    );
     await product.save();
 
     res.status(201).json({ success: true, product });
   } catch (error) {
-    await Promise.all(uploaded.map((img) => deleteFromCloudinary(img.publicId).catch(() => {})));
+    await deleteAssets(uploaded);
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -184,9 +198,10 @@ export const deleteVariantImage = async (req, res) => {
       return res.status(404).json({ success: false, message: "Variant not found" });
     }
 
+    const target = variant.images.find((img) => img.publicId === publicId);
     variant.images = variant.images.filter((img) => img.publicId !== publicId);
     await product.save();
-    await deleteFromCloudinary(publicId).catch(() => {});
+    await deleteFromCloudinary(publicId, { resourceType: target?.is_video ? "video" : "image" }).catch(() => {});
 
     res.json({ success: true, product });
   } catch (error) {

@@ -9,7 +9,7 @@ import {
   deleteVariantImage,
 } from "../controllers/productController.js";
 import auth from "../middlewheres/auth.js";
-import upload from "../middlewheres/upload.js";
+import { productMediaFiles } from "../middlewheres/productMediaUpload.js";
 import {
   createProductValidators,
   updateProductValidators,
@@ -42,7 +42,7 @@ router.put(
 
 router.delete("/:id", auth, deleteProduct);
 
-router.post("/:id/variants/:variantKey/images", auth, upload.array("images", 10), uploadVariantImages);
+router.post("/:id/variants/:variantKey/images", auth, productMediaFiles, uploadVariantImages);
 router.delete("/:id/variants/:variantKey/images", auth, deleteVariantImage);
 
 export default router;
