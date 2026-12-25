@@ -12,7 +12,6 @@ const router = express.Router();
 router.post("/submit-contact-form", async (req, res) => {
   const resend = new Resend(process.env.RESEND_API_KEY);
 
-  console.info(process.env.SENDGRID_API_KEY, "process.env.SENDGRID_API_KEY")
   try {
     const {
       name,
@@ -93,6 +92,7 @@ router.post("/submit-contact-form", async (req, res) => {
       html: htmlContent, // ✅ use the template
       // text: textContent
     });
+    if (result.error) throw new Error(result.error.message);
 
 
 
@@ -121,7 +121,6 @@ function escapeHtml(str = "") {
 // new resend system
 router.post("/submit-contact-forms", async (req, res) => {
   const resend = new Resend(process.env.RESEND_API_KEY);
-  console.log("RESEND_API_KEY loaded?", process.env.RESEND_API_KEY);
   try {
     const { name, email, phone, country, message, product_slug } = req.body;
 
@@ -188,6 +187,7 @@ ${message}
       html: htmlContent, // ✅ use the template
       text: textContent
     });
+    if (result.error) throw new Error(result.error.message);
 
     return res.status(200).json({
       success: true,
