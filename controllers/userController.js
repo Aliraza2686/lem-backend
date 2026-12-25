@@ -11,7 +11,6 @@ const generateToken = (userId, role) => {
 export const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
-    console.log(email, password)
     // validation
     if (!email || !password) {
       return res.status(400).json({ message: "All fields required" });
