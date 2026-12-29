@@ -1,7 +1,7 @@
 import express from "express";
 import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { MongoMemoryServer } from "mongodb-memory-server-core";
 import request from "supertest";
 import bcrypt from "bcryptjs";
 import portalRoutes from "../index.js";

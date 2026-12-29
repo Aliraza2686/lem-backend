@@ -11,7 +11,7 @@ import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
 import multer from "multer";
 import bcrypt from "bcryptjs";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { MongoMemoryServer } from "mongodb-memory-server-core";
 
 process.env.PORTAL_EMAIL_MODE = "log";
 process.env.PORTAL_INSECURE_COOKIES = "1";
