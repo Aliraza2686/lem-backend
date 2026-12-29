@@ -18,6 +18,8 @@ process.env.PORTAL_INSECURE_COOKIES = "1";
 process.env.PORTAL_URL = process.env.PORTAL_URL || "http://localhost:3000";
 process.env.JWT_SECRET = "local-dev-only-secret";
 process.env.TO_EMAIL = "admin-notify@example.test";
+// Local only: automated browser tests log in many times. The live API keeps its rate limits.
+process.env.PORTAL_DISABLE_RATE_LIMIT = process.env.PORTAL_DISABLE_RATE_LIMIT ?? "1";
 
 const { default: portalRoutes, startPortalJobs } = await import("../index.js");
 const { setFileStore } = await import("../lib/fileStore.js");
