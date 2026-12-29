@@ -3,7 +3,7 @@
 //   - throwaway in-memory MongoDB
 //   - products copied read-only from the public website API
 //   - uploads stored in memory, emails kept in an outbox you can read at /__dev/outbox
-//   - a dev admin (test values below) whose current TOTP code is at /__dev/totp
+//   - a dev admin and a dev agent (test values below); the admin TOTP code is at /__dev/totp
 //
 //   npm run portal:dev     (API on http://localhost:4000)
 import express from "express";
@@ -22,12 +22,14 @@ process.env.TO_EMAIL = "admin-notify@example.test";
 const { default: portalRoutes } = await import("../index.js");
 const { setFileStore } = await import("../lib/fileStore.js");
 const { outbox } = await import("../lib/mailer.js");
-const { PortalUser } = await import("../models/index.js");
+const { PortalUser, PortalApplication, PortalAgent, nextSeq } = await import("../models/index.js");
 const { encrypt, totpCode } = await import("../lib/crypto.js");
 const { default: Product } = await import("../../modals/Product.js");
 
 const PORT = Number(process.env.PORT || 4000);
 const ORIGIN = `http://localhost:${PORT}`;
+// Test values for local development only (in-memory database, reset on every restart).
+const DEV_AGENT = { email: "agent@dev.test", password: "dev-agent-password" };
 const DEV_ADMIN = { email: "admin@dev.test", password: "dev-admin-password", totpSecret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" };
 
 const mongo = await MongoMemoryServer.create();
@@ -89,6 +91,31 @@ await PortalUser.create({
   totpEnabled: true,
   totpSecretEnc: encrypt(DEV_ADMIN.totpSecret),
 });
+{
+  const user = await PortalUser.create({
+    email: DEV_AGENT.email,
+    name: "Dev Agent",
+    role: "agent",
+    locale: "en",
+    emailVerifiedAt: new Date(),
+    passwordHash: await bcrypt.hash(DEV_AGENT.password, 10),
+  });
+  const now = new Date();
+  const application = await PortalApplication.create({
+    userId: user._id, status: "approved", fullName: "Dev Agent", email: DEV_AGENT.email,
+    whatsapp: "+86 100 0000 0000", country: "CN", city: "Shanghai", entityType: "individual",
+    source: "dev-seed", consentAt: now, consentDataTransferAt: now,
+    history: [{ status: "submitted", at: now }, { status: "approved", at: now }],
+  });
+  const seq = await nextSeq("agentNumber");
+  const agent = await PortalAgent.create({
+    userId: user._id, applicationId: application._id, agentNumber: `LEM-CN-${String(seq).padStart(4, "0")}`,
+    seq, firstName: "Dev", country: "CN", status: "active", approvedAt: now,
+  });
+  application.agentId = agent._id;
+  await application.save();
+  console.log(`[dev] seeded agent ${DEV_AGENT.email} (${agent.agentNumber})`);
+}
 try {
   const r = await fetch("https://api.luminaearthminerals.com/api/products");
   const list = await r.json();
@@ -98,4 +125,4 @@ try {
   console.log("[dev] could not copy products:", e.message);
 }
 
-app.listen(PORT, () => console.log(`[dev] portal API on ${ORIGIN}/api/portal  (admin: ${DEV_ADMIN.email}, TOTP code at ${ORIGIN}/__dev/totp)`));
+app.listen(PORT, () => console.log(`[dev] portal API on ${ORIGIN}/api/portal  (admin: ${DEV_ADMIN.email}, agent: ${DEV_AGENT.email}, TOTP code at ${ORIGIN}/__dev/totp)`));
