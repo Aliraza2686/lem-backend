@@ -19,7 +19,7 @@ process.env.PORTAL_URL = process.env.PORTAL_URL || "http://localhost:3000";
 process.env.JWT_SECRET = "local-dev-only-secret";
 process.env.TO_EMAIL = "admin-notify@example.test";
 
-const { default: portalRoutes } = await import("../index.js");
+const { default: portalRoutes, startPortalJobs } = await import("../index.js");
 const { setFileStore } = await import("../lib/fileStore.js");
 const { outbox } = await import("../lib/mailer.js");
 const { PortalUser, PortalApplication, PortalAgent, nextSeq } = await import("../models/index.js");
@@ -116,13 +116,19 @@ await PortalUser.create({
   await application.save();
   console.log(`[dev] seeded agent ${DEV_AGENT.email} (${agent.agentNumber})`);
 }
-try {
-  const r = await fetch("https://api.luminaearthminerals.com/api/products");
-  const list = await r.json();
-  await Product.insertMany((Array.isArray(list) ? list : list.products || []).map(({ _id, __v, ...p }) => p));
-  console.log(`[dev] copied ${await Product.countDocuments()} products (read-only) from the public API`);
-} catch (e) {
-  console.log("[dev] could not copy products:", e.message);
+// The live API can answer with an HTML page while it wakes up, so retry a few times.
+for (let attempt = 1; attempt <= 5; attempt++) {
+  try {
+    const r = await fetch("https://api.luminaearthminerals.com/api/products");
+    const list = await r.json();
+    await Product.insertMany((Array.isArray(list) ? list : list.products || []).map(({ _id, __v, ...p }) => p));
+    console.log(`[dev] copied ${await Product.countDocuments()} products (read-only) from the public API`);
+    break;
+  } catch (e) {
+    console.log(`[dev] could not copy products (attempt ${attempt}):`, e.message);
+    await new Promise((r) => setTimeout(r, 4000));
+  }
 }
 
+startPortalJobs(60 * 1000);
 app.listen(PORT, () => console.log(`[dev] portal API on ${ORIGIN}/api/portal  (admin: ${DEV_ADMIN.email}, agent: ${DEV_AGENT.email}, TOTP code at ${ORIGIN}/__dev/totp)`));

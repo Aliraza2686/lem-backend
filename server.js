@@ -9,7 +9,7 @@ import productRoutes from './routes/productRoutes.js';
 import articleRoutes from './routes/articleRoutes.js';
 import certificationRoutes from './routes/certificationRoutes.js';
 import galleryRoutes from './routes/galleryRoutes.js';
-import portalRoutes from './portal/index.js';
+import portalRoutes, { startPortalJobs } from './portal/index.js';
 
 import sgMail from "@sendgrid/mail";
 import connectDB from "./config/db.js";
@@ -66,6 +66,7 @@ app.get("/test", (req, res) => {
 // ✅ Start server only after DB connects
 const startServer = async () => {
   await connectDB()
+  startPortalJobs(); // agent portal: buyer expiry + unread-chat emails every 10 minutes
   app.listen(PORT, () => {
     console.log(`✅ Server running on http://localhost:${PORT}`);
   });

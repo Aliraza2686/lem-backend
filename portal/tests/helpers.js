@@ -60,7 +60,7 @@ export const makeApp = () => {
 export const client = (app) => {
   const agent = request.agent(app);
   const wrap = (method) => (url) => agent[method](url).set("x-portal-request", "1");
-  return { get: wrap("get"), post: wrap("post"), patch: wrap("patch"), raw: agent };
+  return { get: wrap("get"), post: wrap("post"), patch: wrap("patch"), put: wrap("put"), raw: agent };
 };
 
 export const uploadFake = async (c, { format = "pdf", bytes = 2048, kind = "id_document" } = {}) => {

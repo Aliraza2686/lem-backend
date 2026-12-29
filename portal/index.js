@@ -5,6 +5,7 @@ import authRoutes from "./routes/auth.js";
 import meRoutes from "./routes/me.js";
 import fileRoutes from "./routes/files.js";
 import adminRoutes from "./routes/admin.js";
+import agentRoutes from "./routes/agent.js";
 import { loadSession, csrfGuard } from "./middleware/session.js";
 import { errorHandler } from "./lib/http.js";
 
@@ -24,9 +25,12 @@ router.use("/", publicRoutes);
 router.use("/auth", authRoutes);
 router.use("/me", meRoutes);
 router.use("/files", fileRoutes);
+router.use("/agent", agentRoutes);
 router.use("/admin", adminRoutes);
 
 router.use((_req, res) => res.status(404).json({ error: "not_found" }));
 router.use(errorHandler);
 
 export default router;
+
+export { startPortalJobs } from "./lib/jobs.js";

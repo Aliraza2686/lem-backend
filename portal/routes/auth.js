@@ -1,9 +1,9 @@
 import express from "express";
 import bcrypt from "bcryptjs";
-import { PortalUser, PortalToken, PortalApplication, PortalAgent } from "../models/index.js";
+import { PortalUser, PortalToken, PortalApplication, PortalAgent, PortalSession } from "../models/index.js";
 import { ah, validate, HttpError, clientIp } from "../lib/http.js";
 import { rateLimit } from "../lib/rateLimit.js";
-import { loginSchema, totpSchema, tokenSchema, resetSchema, forgotSchema, localeSchema } from "../lib/schemas.js";
+import { loginSchema, totpSchema, tokenSchema, resetSchema, forgotSchema, localeSchemaAll as localeSchema, changePasswordSchema } from "../lib/schemas.js";
 import { randomToken, sha256, encrypt, decrypt, generateTotpSecret, verifyTotp, totpUri } from "../lib/crypto.js";
 import { createSession, destroySession, destroyAllSessions, requireUser } from "../middleware/session.js";
 import { emailReset, emailVerify } from "../lib/emails.js";
@@ -211,6 +211,25 @@ router.patch(
     req.portal.user.locale = req.body.locale;
     await req.portal.user.save();
     await PortalApplication.updateOne({ userId: req.portal.user._id }, { $set: { locale: req.body.locale } });
+    res.json({ ok: true });
+  })
+);
+
+// Change password while logged in. Ends every other session of this user.
+router.post(
+  "/change-password",
+  requireUser,
+  rateLimit({ name: "change-password", max: 10, windowSec: 3600, keyFn: (req) => [req.portal.user._id] }),
+  validate(changePasswordSchema),
+  ah(async (req, res) => {
+    const user = await PortalUser.findById(req.portal.user._id);
+    if (!(await bcrypt.compare(req.body.currentPassword, user.passwordHash || DUMMY_HASH))) {
+      throw new HttpError(400, "validation_error", "Your current password is not correct", { fields: { currentPassword: "Incorrect password" } });
+    }
+    user.passwordHash = await bcrypt.hash(req.body.newPassword, 12);
+    await user.save();
+    await PortalSession.deleteMany({ userId: user._id, _id: { $ne: req.portal.session._id } });
+    await audit(req, "auth.password_changed", { targetType: "user", targetId: user._id });
     res.json({ ok: true });
   })
 );

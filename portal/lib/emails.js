@@ -118,3 +118,72 @@ export const emailAdminNewApplication = (application) => {
     html: layout("en", "New agent application", `<p><strong>${esc(application.fullName)}</strong>, ${esc(application.city || "")} ${esc(application.country)}<br>Source: ${esc(application.source)}</p>`, { href: url, label: "Review application" }),
   });
 };
+
+// ---------- Phases 2–3: buyers, orders, payouts, chat ----------
+// Urdu users get English emails until Urdu templates are reviewed (see README).
+const L = (l) => (l === "zh" ? "zh" : "en");
+const P = {
+  buyer: {
+    en: (company, status, message) => ({
+      approved: ["Buyer approved", `<p>Your buyer <strong>${esc(company)}</strong> is approved and registered to you.</p>`],
+      rejected: ["Buyer not approved", `<p>We could not approve the buyer <strong>${esc(company)}</strong>.</p>${message ? `<p>${esc(message)}</p>` : ""}`],
+      info_requested: ["More information needed about a buyer", `<p>About <strong>${esc(company)}</strong>, please reply in the portal:</p><blockquote style="margin:12px 0;padding:12px 16px;background:#F4F2EE;border-left:3px solid #B77945">${esc(message || "")}</blockquote>`],
+      expiry_warning: ["A buyer registration will expire soon", `<p>Your registration of <strong>${esc(company)}</strong> expires on ${esc(message)} unless an order is placed. Contact us if an order is in progress.</p>`],
+      expired: ["A buyer registration has expired", `<p>Your registration of <strong>${esc(company)}</strong> has expired because no order was placed in time.</p>`],
+    })[status],
+    zh: (company, status, message) => ({
+      approved: ["买家已通过审核", `<p>您登记的买家 <strong>${esc(company)}</strong> 已通过审核，并登记在您名下。</p>`],
+      rejected: ["买家未通过审核", `<p>很抱歉，买家 <strong>${esc(company)}</strong> 未能通过审核。</p>${message ? `<p>${esc(message)}</p>` : ""}`],
+      info_requested: ["需要补充买家信息", `<p>关于 <strong>${esc(company)}</strong>，请在门户中回复：</p><blockquote style="margin:12px 0;padding:12px 16px;background:#F4F2EE;border-left:3px solid #B77945">${esc(message || "")}</blockquote>`],
+      expiry_warning: ["买家登记即将到期", `<p>如在 ${esc(message)} 前没有下单，您对 <strong>${esc(company)}</strong> 的登记将到期。如有订单正在进行，请与我们联系。</p>`],
+      expired: ["买家登记已到期", `<p>由于未在期限内下单，您对 <strong>${esc(company)}</strong> 的登记已到期。</p>`],
+    })[status],
+  },
+  orderStatus: {
+    en: { quoted: "Quoted", contract_signed: "Contract signed", advance_paid: "Advance paid", shipped: "Shipped", paid_in_full: "Paid in full", cancelled: "Cancelled" },
+    zh: { quoted: "已报价", contract_signed: "已签合同", advance_paid: "已付预付款", shipped: "已发货", paid_in_full: "已全额付款", cancelled: "已取消" },
+  },
+};
+
+export const emailBuyerStatus = (user, company, status, message) => {
+  const l = L(user.locale);
+  const [heading, body] = P.buyer[l](company, status, message);
+  return send(user.email, l, { subject: `Lumina: ${heading}`, heading, body, cta: { href: `${portalUrl()}/${l}/portal/buyers`, label: l === "zh" ? "查看买家" : "View buyers" } });
+};
+
+export const emailOrderStatus = (user, order, status) => {
+  const l = L(user.locale);
+  const label = P.orderStatus[l][status] || status;
+  const heading = l === "zh" ? `订单 ${order.orderNumber}：${label}` : `Order ${order.orderNumber}: ${label}`;
+  const body =
+    l === "zh"
+      ? `<p>订单 <strong>${esc(order.orderNumber)}</strong>（${esc(order.product)}）状态已更新为：<strong>${label}</strong>。</p>${status === "paid_in_full" ? "<p>买家已全额付款，您的佣金现在可以支付。</p>" : ""}`
+      : `<p>Order <strong>${esc(order.orderNumber)}</strong> (${esc(order.product)}) is now: <strong>${label}</strong>.</p>${status === "paid_in_full" ? "<p>The buyer has paid in full, so your commission is now payable.</p>" : ""}`;
+  return send(user.email, l, { subject: `Lumina: ${heading}`, heading, body, cta: { href: `${portalUrl()}/${l}/portal/orders/${order._id}`, label: l === "zh" ? "查看订单" : "View order" } });
+};
+
+export const emailPayout = (user, amountText) => {
+  const l = L(user.locale);
+  const heading = l === "zh" ? "佣金已支付" : "Commission paid";
+  const body = l === "zh" ? `<p>我们已向您支付佣金 <strong>${esc(amountText)}</strong>。付款凭证可在门户中查看。</p>` : `<p>We have paid you <strong>${esc(amountText)}</strong> in commission. The payment proof is in the portal.</p>`;
+  return send(user.email, l, { subject: `Lumina: ${heading}`, heading, body, cta: { href: `${portalUrl()}/${l}/portal/commission`, label: l === "zh" ? "查看佣金" : "View commission" } });
+};
+
+export const emailUnreadToAgent = (user, count) => {
+  const l = L(user.locale);
+  const heading = l === "zh" ? `您有 ${count} 条来自 Lumina 的未读消息` : `You have ${count} unread message${count === 1 ? "" : "s"} from Lumina`;
+  return send(user.email, l, { subject: heading, heading, body: l === "zh" ? "<p>请登录门户查看并回复。</p>" : "<p>Log in to the portal to read and reply.</p>", cta: { href: `${portalUrl()}/${l}/portal/chat`, label: l === "zh" ? "打开聊天" : "Open chat" } });
+};
+
+export const emailUnreadToAdmin = (rows) => {
+  const to = process.env.PORTAL_ADMIN_NOTIFY || process.env.TO_EMAIL;
+  if (!to) return Promise.resolve({ ok: false });
+  const list = rows.map((r) => `<li>${esc(r.agentNumber)} (${esc(r.firstName)}): ${r.count} unread</li>`).join("");
+  return sendEmail({ to, subject: "Unread agent messages", html: layout("en", "Unread agent messages", `<ul>${list}</ul>`, { href: `${portalUrl()}/admin/chat`, label: "Open chat inbox" }) });
+};
+
+export const emailAdminNewBuyer = (agentNumber, company) => {
+  const to = process.env.PORTAL_ADMIN_NOTIFY || process.env.TO_EMAIL;
+  if (!to) return Promise.resolve({ ok: false });
+  return sendEmail({ to, subject: `New buyer registration from ${agentNumber}`, html: layout("en", "New buyer registration", `<p><strong>${esc(company)}</strong> registered by ${esc(agentNumber)}.</p>`, { href: `${portalUrl()}/admin/buyers`, label: "Review buyers" }) });
+};

@@ -89,6 +89,11 @@ router.post(
   rateLimit({ name: "upload-sign", max: 30, windowSec: 3600 }),
   validate(uploadSignSchema),
   ah(async (req, res) => {
+    // Only the application's ID/licence uploads are open to visitors; the rest need a login.
+    const role = req.portal?.session?.stage === "full" ? req.portal.user.role : null;
+    const kind = req.body.kind;
+    if (["order_document", "payout_proof", "lab_report"].includes(kind) && role !== "admin") throw new HttpError(403, "forbidden", "Forbidden");
+    if (kind === "chat" && !["agent", "admin"].includes(role)) throw new HttpError(401, "unauthorized", "Please log in");
     const signed = fileStore.signUpload();
     const claimToken = randomToken(24);
     await PortalFile.create({

@@ -17,6 +17,8 @@ import { fileMeta } from "../lib/files.js";
 import { requireAdmin, destroyAllSessions } from "../middleware/session.js";
 import { emailStatus } from "../lib/emails.js";
 import { audit } from "../lib/audit.js";
+import admin2 from "./admin2.js";
+import { PortalBuyer, PortalOrder, PortalMessage } from "../models/index.js";
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -44,7 +46,21 @@ router.get(
     ]);
     const counts = Object.fromEntries(APPLICATION_STATUSES.map((s) => [s, 0]));
     byStatus.forEach((b) => (counts[b._id] = b.n));
-    res.json({ applications: counts, agents: { active: agentsActive, suspended: agentsSuspended }, recent });
+    const [buyersPending, unreadChats, openOrders, payable] = await Promise.all([
+      PortalBuyer.countDocuments({ status: "pending" }),
+      PortalMessage.distinct("agentId", { senderRole: "agent", readAt: null }).then((a) => a.length),
+      PortalOrder.countDocuments({ status: { $nin: ["paid_in_full", "cancelled"] } }),
+      PortalOrder.aggregate([{ $match: { "commission.status": "payable" } }, { $group: { _id: null, n: { $sum: 1 }, sum: { $sum: "$commission.amountMinor" } } }]),
+    ]);
+    res.json({
+      applications: counts,
+      agents: { active: agentsActive, suspended: agentsSuspended },
+      recent,
+      buyersPending,
+      unreadChats,
+      openOrders,
+      commissionPayable: { count: payable[0]?.n || 0, amountMinor: payable[0]?.sum || 0, currency: "USD" },
+    });
   })
 );
 
@@ -242,5 +258,7 @@ router.get(
     res.json({ items, total, page, pageSize: 50 });
   })
 );
+
+router.use("/", admin2);
 
 export default router;
