@@ -285,6 +285,12 @@ describe("profile", () => {
     expect((await A.c.patch(`${P}/auth/locale`).send({ locale: "ur" })).status).toBe(200);
   });
 
+  it("accepts applications from the Urdu site (emails fall back to English)", async () => {
+    const U = await apply(app, { locale: "ur" });
+    expect(U.res.status).toBe(201);
+    expect(outbox.some((m) => m.to === U.body.email && /confirm/i.test(m.subject))).toBe(true);
+  });
+
   it("reports and overview include the new figures", async () => {
     const admin = await adminClient(app);
     const A = await makeAgent(admin);

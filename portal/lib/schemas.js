@@ -8,7 +8,7 @@ export const LANGUAGES = ["zh", "en", "ur", "ar", "ru", "fr", "es", "other"];
 
 export const email = z.string().trim().toLowerCase().email().max(254);
 export const password = z.string().min(8, "Password must be at least 8 characters").max(128);
-export const locale = z.enum(["en", "zh"]).default("en");
+export const locale = z.enum(["en", "zh", "ur"]).default("en");
 
 export const fileClaim = z.object({
   publicId: str(200, 1),
