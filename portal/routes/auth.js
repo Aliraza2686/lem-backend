@@ -224,7 +224,7 @@ router.post(
   ah(async (req, res) => {
     const user = await PortalUser.findById(req.portal.user._id);
     if (!(await bcrypt.compare(req.body.currentPassword, user.passwordHash || DUMMY_HASH))) {
-      throw new HttpError(400, "validation_error", "Your current password is not correct", { fields: { currentPassword: "Incorrect password" } });
+      throw new HttpError(400, "wrong_password", "Your current password is not correct", { fields: { currentPassword: "Incorrect password" } });
     }
     user.passwordHash = await bcrypt.hash(req.body.newPassword, 12);
     await user.save();
