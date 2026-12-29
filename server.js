@@ -9,6 +9,7 @@ import productRoutes from './routes/productRoutes.js';
 import articleRoutes from './routes/articleRoutes.js';
 import certificationRoutes from './routes/certificationRoutes.js';
 import galleryRoutes from './routes/galleryRoutes.js';
+import portalRoutes from './portal/index.js';
 
 import sgMail from "@sendgrid/mail";
 import connectDB from "./config/db.js";
@@ -16,6 +17,8 @@ import connectDB from "./config/db.js";
 dotenv.config();
 
 const app = express();
+// Render sits behind a proxy; needed so req.ip is the visitor's address (used by portal rate limits).
+app.set("trust proxy", true);
 const PORT = process.env.PORT || 4000;
 
 // Middlewares
@@ -25,6 +28,9 @@ const allowedOrigins = [
   "http://127.0.0.1:5173",
   "https://admin.luminaearthminerals.com",
   "https://www.luminaearthminerals.com",
+  // Agent portal (requests normally arrive through the portal's same-origin proxy)
+  "https://agent.luminaearthminerals.com",
+  "http://localhost:3000",
 ];
 app.use(cors({
   origin: function (origin, callback) {
@@ -44,6 +50,7 @@ app.use(cookieParser());
 sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
 // Routes
+app.use('/api/portal', portalRoutes);
 app.use("/api", contactRoutes);
 app.use('/api/visitors', visitorRoutes);
 app.use('/api/users', userRoutes);
