@@ -181,6 +181,17 @@ describe("admin review and agent IDs", () => {
     expect(await PortalAudit.countDocuments({ action: /^application\./ })).toBeGreaterThanOrEqual(2);
   });
 
+  it("session check answers 200 with user null when logged out, and the user when logged in", async () => {
+    const anon = await client(app).get("/api/portal/auth/session");
+    expect(anon.status).toBe(200);
+    expect(anon.body.user).toBeNull();
+    const A = await apply(app);
+    const me = await A.c.get("/api/portal/auth/session");
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe(A.body.email);
+    expect(me.body.user.passwordHash).toBeUndefined();
+  });
+
   it("suspending an agent ends their sessions immediately and blocks login", async () => {
     const admin = await adminClient(app);
     const A = await apply(app);

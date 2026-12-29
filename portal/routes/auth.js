@@ -33,6 +33,13 @@ router.get("/me", (req, res) => {
   res.json({ user: publicUser(req.portal.user, req.portal.agent, req.portal.session.stage) });
 });
 
+// Same as /me but answers 200 with user: null when logged out, so the public site can
+// show "My account" vs "Agent login" without a 401 in the browser console.
+router.get("/session", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ user: req.portal ? publicUser(req.portal.user, req.portal.agent, req.portal.session.stage) : null });
+});
+
 router.post(
   "/login",
   rateLimit({ name: "login", max: 10, windowSec: 900, keyFn: (req) => [clientIp(req), req.body?.email && `email:${req.body.email}`] }),
