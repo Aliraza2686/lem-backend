@@ -9,6 +9,7 @@ import productRoutes from './routes/productRoutes.js';
 import articleRoutes from './routes/articleRoutes.js';
 import certificationRoutes from './routes/certificationRoutes.js';
 import galleryRoutes from './routes/galleryRoutes.js';
+import testimonialRoutes from './routes/testimonialRoutes.js';
 import portalRoutes, { startPortalJobs } from './portal/index.js';
 
 import sgMail from "@sendgrid/mail";
@@ -58,6 +59,7 @@ app.use('/api/products', productRoutes);
 app.use('/api/articles', articleRoutes);
 app.use('/api/certifications', certificationRoutes);
 app.use('/api/gallery', galleryRoutes);
+app.use('/api/testimonials', testimonialRoutes);
 
 app.get("/test", (req, res) => {
   res.json({ test: "running" });
